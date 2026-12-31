@@ -72,7 +72,6 @@ jobs:
           format: cobertura
           python-source: docx_comment_extractor
           baseline-python-file: .coverage-baseline.python
-          pytest-workers: ''
           with-ratchet: 'true'
 
       # No env binds the token. The uploader is a composite action: a token in
