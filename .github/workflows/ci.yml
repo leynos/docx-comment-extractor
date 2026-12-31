@@ -86,6 +86,5 @@ jobs:
           format: cobertura
           python-source: docx_comment_extractor
           baseline-python-file: .coverage-baseline.python
-          pytest-workers: ''
           with-ratchet: 'true'
           publish-artefact: 'false'
