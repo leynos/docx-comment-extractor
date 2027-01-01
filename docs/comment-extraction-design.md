@@ -124,7 +124,17 @@ start and end markers rather than a general overlap graph.
   escapes one buffer at a time and cannot recompute that column, so it must
   accept any marker run rather than a specified number of columns.
 
-  The claims made for the pattern are correspondingly bounded. That the guard
+  Complete raw tags are masked before the raw-tag substitution so an opener that
+follows one on the same line is still escaped: the substitution turns the tag
+into entities, which would otherwise hide the original line start. The mask
+scans each line once, treats a tag on its starting line as whitespace, and
+preserves embedded line breaks. On a continuation line a spanning tag masks as
+a non-prefix character, so an opener after tag content on that final line stays
+mid-line and inert. Masking does not retain every opener offset, and a long
+complete tag is scanned linearly rather than through a backtracking prefix
+scan.
+
+The claims made for the pattern are correspondingly bounded. That the guard
   leaves no parser-live opener behind was checked against `markdown-it-py` over
   the corpora described below: a structured corpus of container and
   continuation shapes, where the count of parser-live outputs fell from 1932 to

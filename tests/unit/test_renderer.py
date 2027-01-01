@@ -199,3 +199,27 @@ def test_render_document_snapshot_for_criticmarkup_literals(
     assert render_document(result.document) == snapshot, (
         "literal CriticMarkup rendering should match the approved escaped snapshot"
     )
+
+
+def test_raw_tag_followed_by_unclosed_opener_escapes_both() -> None:
+    """A raw tag that becomes entities must not hide the opener after it.
+
+    ``<a href="x"><!--`` used to keep the comment opener live: the guard ran on
+    the escaped text, where the line no longer began with an HTML-block opener.
+    """
+    escaped = escape_criticmarkup_text('<a href="x"><!--')
+
+    assert escaped == '&lt;a href="x"&gt;&lt;!--'
+
+def test_raw_tag_spanning_newline_keeps_midline_opener_inert() -> None:
+    """An opener after tag content on a later line stays mid-line and inert."""
+    escaped = escape_criticmarkup_text('<a\nfoo><!--')
+
+    assert escaped == '&lt;a\nfoo&gt;<!--'
+
+
+def test_long_complete_tag_without_opener_renders() -> None:
+    """A large complete tag is masked linearly without a huge prefix scan."""
+    source = '<img src="' + 'a' * 200_000 + '">'
+
+    assert escape_criticmarkup_text(source) == source.replace('<', '&lt;').replace('>', '&gt;')

@@ -96,12 +96,7 @@ RAW_HTML_PATTERN = re.compile(r"<(?P<content>[A-Za-z!?/][^>]*)>")
 # follows, and the named group then captures the ``<`` that the substitution
 # replaces with an entity. The container prefix and the rest of the opener are
 # preserved so the rendered text still reads as the source did.
-HTML_BLOCK_OPENER = re.compile(
-    r"(?:(?<=\n)|(?<=\r)|\A)"
-    # Every alternative begins with a distinct character, so no run of markers
-    # can be divided two ways and the repetition stays linear.
-    r"(?P<prefix>(?:[ \t]|>|[-+*]|[0-9]{1,9}[.)])*)"
-    r"(?="
+_HTML_BLOCK_OPENER_ALTERNATIVES = (
     r"<!--"
     r"|<\?"
     # A declaration needs an uppercase letter. The bracket rule may already have
@@ -116,7 +111,19 @@ HTML_BLOCK_OPENER = re.compile(
     # A tag name ends at whitespace, a tag terminator, or the end of the line.
     # ``<script&gt;`` is not an opener, because the entity continues the name.
     r"(?=\s|/?>|$))"
-    r")(?P<bracket><)"
+)
+
+HTML_BLOCK_OPENER = re.compile(
+    r"(?:(?<=\n)|(?<=\r)|\A)"
+    # Every alternative begins with a distinct character, so no run of markers
+    # can be divided two ways and the repetition stays linear.
+    r"(?P<prefix>(?:[ \t]|>|[-+*]|[0-9]{1,9}[.)])*)"
+    r"(?=" + _HTML_BLOCK_OPENER_ALTERNATIVES + r")"
+    r"(?P<bracket><)"
+)
+
+_HTML_BLOCK_OPENER_AT = re.compile(
+    r"(?=" + _HTML_BLOCK_OPENER_ALTERNATIVES + r")<"
 )
 
 
@@ -133,6 +140,110 @@ def _neutralize_html_block_openers(text: str) -> str:
     one bracket per opener guarded here.
     """
     return HTML_BLOCK_OPENER.sub(r"\g<prefix>&lt;", text)
+
+
+
+def _neutralize_openers_after_masked_tags(text: str) -> str:
+    """Entity-escape openers with complete raw tags masked at their own length.
+
+    A complete tag that the raw-tag pass turns into entities no longer sits at
+    the line start for the guard above, so an opener that follows the tag on
+    that line would stay live. Scanning masked lines first keeps the line start
+    the opener had before escaping. A raw tag that begins on an earlier line
+    masks as a non-prefix character on its continuation lines, so an opener
+    after tag content on that final line stays mid-line and inert. Embedded
+    line breaks are preserved, so masking never creates a line start that the
+    source did not have.
+    """
+    pieces: list[str] = []
+    cursor = 0
+    line_start = 0
+    length = len(text)
+    spans = RAW_HTML_PATTERN.finditer(text)
+    current = next(spans, None)
+
+    def prefix_end(start: int, end: int) -> int:
+        index = start
+        while index < end:
+            char = text[index]
+            if char in " \t>+-*":
+                index += 1
+                continue
+            if char.isdigit():
+                stop = index
+                while stop < end and stop - index < 9 and text[stop].isdigit():
+                    stop += 1
+                if (
+                    stop > index
+                    and stop < end
+                    and text[stop] in ".)"
+                    and not text[stop].isdigit()
+                ):
+                    index = stop + 1
+                    continue
+                return index
+            return index
+        return index
+
+    while line_start <= length:
+        line_end = line_start
+        while line_end < length and text[line_end] not in "\r\n":
+            line_end += 1
+
+        while current is not None and current.end() <= line_start:
+            current = next(spans, None)
+
+        index = line_start
+        span = current
+        while index < line_end:
+            while span is not None and span.end() <= index:
+                span = next(spans, None)
+            if span is not None and span.start() <= index < span.end():
+                if span.start() < line_start:
+                    break
+                index += 1
+                continue
+            char = text[index]
+            if char in " \t>+-*":
+                index += 1
+                continue
+            if char.isdigit():
+                stop = index
+                while stop < line_end and stop - index < 9 and text[stop].isdigit():
+                    stop += 1
+                if (
+                    stop > index
+                    and stop < line_end
+                    and text[stop] in ".)"
+                    and not text[stop].isdigit()
+                ):
+                    index = stop + 1
+                    continue
+                break
+            break
+        current = span
+
+        if (
+            index < line_end
+            and text[index] == "<"
+            and _HTML_BLOCK_OPENER_AT.match(text, index)
+            and prefix_end(line_start, line_end) != index
+        ):
+            pieces.append(text[cursor:index])
+            pieces.append("&lt;")
+            cursor = index + 1
+
+        if line_end >= length:
+            break
+        if text[line_end] == "\r" and line_end + 1 < length and text[line_end + 1] == "\n":
+            line_start = line_end + 2
+        else:
+            line_start = line_end + 1
+
+    if not pieces:
+        return text
+    pieces.append(text[cursor:])
+    return "".join(pieces)
 
 
 def render_document(document: DocumentModel) -> str:
@@ -271,8 +382,12 @@ def _escape_markdown_text(text: str) -> str:
     escaped = text
     for source, replacement in MARKDOWN_TEXT_ESCAPE_SEQUENCES:
         escaped = escaped.replace(source, replacement)
+    # Before the raw-tag substitution, with complete tags masked, so an opener
+    # right after a tag that becomes entities is not hidden from the line start.
+    escaped = _neutralize_openers_after_masked_tags(escaped)
     escaped = RAW_HTML_PATTERN.sub(r"&lt;\g<content>&gt;", escaped)
-    # Last, so the entity it inserts is not escaped again by the '&' rule.
+    # Last, so the entity it inserts is not escaped again by the '&' rule and an
+    # opener inside verbatim tag content is still escaped at its line start.
     return _neutralize_html_block_openers(escaped)
 
 
