@@ -210,3 +210,16 @@ def test_raw_tag_followed_by_unclosed_opener_escapes_both() -> None:
     escaped = escape_criticmarkup_text('<a href="x"><!--')
 
     assert escaped == '&lt;a href="x"&gt;&lt;!--'
+
+def test_raw_tag_spanning_newline_keeps_midline_opener_inert() -> None:
+    """An opener after tag content on a later line stays mid-line and inert."""
+    escaped = escape_criticmarkup_text('<a\nfoo><!--')
+
+    assert escaped == '&lt;a\nfoo&gt;<!--'
+
+
+def test_long_complete_tag_without_opener_renders() -> None:
+    """A large complete tag is masked linearly without a huge prefix scan."""
+    source = '<img src="' + 'a' * 200_000 + '">'
+
+    assert escape_criticmarkup_text(source) == source.replace('<', '&lt;').replace('>', '&gt;')
