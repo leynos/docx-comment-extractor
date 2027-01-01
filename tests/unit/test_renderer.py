@@ -199,3 +199,14 @@ def test_render_document_snapshot_for_criticmarkup_literals(
     assert render_document(result.document) == snapshot, (
         "literal CriticMarkup rendering should match the approved escaped snapshot"
     )
+
+
+def test_raw_tag_followed_by_unclosed_opener_escapes_both() -> None:
+    """A raw tag that becomes entities must not hide the opener after it.
+
+    ``<a href="x"><!--`` used to keep the comment opener live: the guard ran on
+    the escaped text, where the line no longer began with an HTML-block opener.
+    """
+    escaped = escape_criticmarkup_text('<a href="x"><!--')
+
+    assert escaped == '&lt;a href="x"&gt;&lt;!--'
