@@ -33,7 +33,8 @@ jobs:
         run: make test-workflow-contracts
       - name: Install CLI tools
         run: |
-          for tool in mbake ty; do uv tool install ${tool}; done
+          uv tool install mbake==1.4.6
+          uv tool install ty==0.0.74
 
       - name: Validate Makefile
         run: mbake validate Makefile
