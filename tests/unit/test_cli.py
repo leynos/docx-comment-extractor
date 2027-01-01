@@ -541,7 +541,7 @@ def test_main_errors_reach_the_current_stderr_stream(
 
 
 @contextlib.contextmanager
-def _restored_cli_log_state() -> typ.Iterator[logging.Logger]:
+def _restored_cli_log_state() -> typ.Generator[logging.Logger]:
     """Yield the CLI logger and restore its handlers, level, and sink marker."""
     cli_logger = cli.LOGGER
     handlers_before = list(cli_logger.handlers)
@@ -562,7 +562,7 @@ def _restored_cli_log_state() -> typ.Iterator[logging.Logger]:
 
 
 @contextlib.contextmanager
-def _capturing_streams() -> typ.Iterator[tuple[StringIO, StringIO]]:
+def _capturing_streams() -> typ.Generator[tuple[StringIO, StringIO]]:
     """Yield replacement stdout/stderr streams and restore the originals."""
     stdout_stream, stderr_stream = StringIO(), StringIO()
     real_stdout, real_stderr = sys.stdout, sys.stderr

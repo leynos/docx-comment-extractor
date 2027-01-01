@@ -34,7 +34,7 @@ jobs:
       - name: Install CLI tools
         run: |
           uv tool install mbake==1.4.6
-          uv tool install ty==0.0.74
+          uv tool install ty==1.5.0
 
       - name: Validate Makefile
         run: mbake validate Makefile
